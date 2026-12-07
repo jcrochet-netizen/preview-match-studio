@@ -3,6 +3,8 @@
 
 # Photos d'agence (Icon Sport) : sous licence, à ne pas publier sur le dépôt public
 ballondor/
+# Dossier de travail AF Studio (photos d'agence Icon Sport et imago) : à ne pas publier non plus
+AF/
 
 # assets/templates : seuls les templates utilisés par l'outil sont versionnés.
 # Pour un nouveau template, ajoutez une ligne « !assets/templates/<fichier> » ci-dessous.
@@ -15,3 +17,5 @@ assets/templates/*
 !assets/templates/ballondor-top10.png
 !assets/templates/ballondor-top10-vertical.png
 !assets/templates/afstudio.webp
+!assets/templates/afstudio-pirates.webp
+!assets/templates/afstudio-chiefs.webp

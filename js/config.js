@@ -86,19 +86,34 @@ window.APP_CONFIG = {
   //                plus grand côté en px), avec fond blanc retiré, transparence, lumières et ombre
   //   stadium    : photo de stade facultative en surimpression, déplaçable ; à 100 % elle couvre toute l'image
   //                (alpha : transparence par défaut, en %)
+  //   clubs      : menu « Club » à la place du menu des sites : chaque club donne son fond (template, sinon celui
+  //                de la page), son logo (crest) et la zone du logo du site (logo, sinon celle de la page).
+  //                La photo du stade est mémorisée par club dans le navigateur (photos d'agence, jamais publiées)
   //   dark       : fond sombre → logos en version claire (logoOnDark) quand elle existe
   //   filePrefix : début du nom de fichier exporté
   playerLayouts: {
     player: { template: 'assets/templates/base.png', players: 1 },
     player2: { template: 'assets/templates/base.png', players: 2 },
-    // AF Studio : comme « 1 joueur », avec les sites football et Afrik-Foot choisi par défaut (site), logo du site
-    // facultatif. Fond jaune et vert avec la mention « LIVE » en haut à droite : le logo du site passe en haut à
-    // gauche. Logo du club et photo du stade facultatifs ; le logo est à droite du joueur par défaut
+    // AF Studio : comme « 1 joueur », avec un menu des clubs et le logo Afrik-Foot facultatif (site). Fond de
+    // Mamelodi Sundowns (jaune et vert, « LIVE » en haut à droite) par défaut, logo du site en haut à gauche ;
+    // fonds d'Orlando Pirates et de Kaizer Chiefs avec « LIVE » en haut à gauche, logo du site en haut à droite.
+    // Logo du club et photo du stade facultatifs ; le logo du club est à droite du joueur par défaut
     afstudio: {
       template: 'assets/templates/afstudio.webp', players: 1, sport: 'football', site: 'afrik-foot', siteLogo: 'optional',
       logo: { x: 28, y: 24, w: 260, h: 80, align: 'left' },
       clubLogo: { x: 870, y: 370, size: 300 },
       stadium: { alpha: 50 },
+      clubs: [
+        { id: 'mamelodi-sundowns', name: 'Mamelodi Sundowns', crest: 'assets/teams/football/mamelodi-sundowns.webp' },
+        {
+          id: 'orlando-pirates', name: 'Orlando Pirates', template: 'assets/templates/afstudio-pirates.webp',
+          crest: 'assets/teams/football/orlando-pirates.webp', logo: { x: 912, y: 24, w: 260, h: 80 },
+        },
+        {
+          id: 'kaizer-chiefs', name: 'Kaizer Chiefs', template: 'assets/templates/afstudio-chiefs.webp',
+          crest: 'assets/teams/football/kaizer-chiefs.png', logo: { x: 912, y: 24, w: 260, h: 80 },
+        },
+      ],
     },
     // Trois panneaux inclinés : sol lumineux à y = 596, séparateurs mesurés sur le template
     ballondor: {

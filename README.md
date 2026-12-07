@@ -54,25 +54,37 @@ sont détourées l'une après l'autre. Le sélecteur « 1 joueur / 2 joueurs » 
 
 ### AF Studio (`afstudio.html`)
 
-Même outil que « 1 joueur » (détourage, placement, lumière, export), dans son propre onglet : le menu
-« Site » propose les sites football, avec Afrik-Foot choisi à la première visite. Les réglages de la page
-(site, positions…) sont enregistrés à part de ceux de « 1 joueur ». Fond : `assets/templates/afstudio.webp`
-(jaune et vert, mention « LIVE » en haut à droite), donc le logo du site est placé en haut à gauche ; il est
-facultatif (« Aucun logo » dans le menu). Mise en page : `playerLayouts.afstudio` dans `js/config.js`
-(`template`, zone `logo`, `clubLogo`, `stadium`).
+Même outil que « 1 joueur » (détourage, placement, lumière, export), dans son propre onglet, avec un menu
+« Club » à la place du menu des sites : Mamelodi Sundowns, Orlando Pirates ou Kaizer Chiefs. Le club choisi
+donne le fond et son logo :
+
+| Club | Fond | Logo du club | Logo Afrik-Foot |
+|---|---|---|---|
+| Mamelodi Sundowns | `assets/templates/afstudio.webp` (jaune et vert) | `assets/teams/football/mamelodi-sundowns.webp` | en haut à gauche |
+| Orlando Pirates | `assets/templates/afstudio-pirates.webp` (rouge et noir) | `assets/teams/football/orlando-pirates.webp` | en haut à droite |
+| Kaizer Chiefs | `assets/templates/afstudio-chiefs.webp` (orange et noir) | `assets/teams/football/kaizer-chiefs.png` | en haut à droite |
+
+Le logo Afrik-Foot se place du côté opposé à la mention « LIVE » du fond ; une case permet de l'enlever. Les
+réglages de la page (club, positions…) sont enregistrés à part de ceux de « 1 joueur ». Mise en page et clubs :
+`playerLayouts.afstudio` dans `js/config.js` (`template`, zone `logo`, `clubLogo`, `stadium`, liste `clubs`) ;
+pour un nouveau club, ajoutez une entrée `{ id, name, template, crest, logo }` et ses fichiers.
 
 Deux images facultatives se posent en plus du joueur, chacune avec sa carte :
 
-- **Logo du club** : le fond blanc (ou uni) relié aux bords est retiré automatiquement (case à décocher si besoin ;
-  rien à faire pour un PNG déjà transparent). Position à gauche / au centre / à droite, taille, transparence,
-  devant ou derrière le joueur, et trois effets réglables de 0 à 100 % : lumière sortante (halo autour du logo),
-  lumière entrante (lueur sur le bord intérieur) et ombre portée, avec la couleur de la lumière.
+- **Logo du club** : celui du club choisi, ou un autre importé. Le fond blanc (ou uni) relié aux bords est retiré
+  automatiquement (case à décocher si besoin ; rien à faire pour un PNG déjà transparent). Position à gauche /
+  au centre / à droite, taille, transparence, devant ou derrière le joueur, et trois effets réglables de 0 à
+  100 % : lumière sortante (halo autour du logo), lumière entrante (lueur sur le bord intérieur) et ombre
+  portée, avec la couleur de la lumière.
 - **Stade en surimpression** : une photo de stade qui couvre toute l'image à 100 %, avec taille, transparence
-  (50 % au départ), bords fondus et devant ou derrière le joueur ; « Remplir toute l'image » la recadre.
+  (50 % au départ), bords fondus et devant ou derrière le joueur ; « Remplir toute l'image » la recadre. La photo
+  importée est mémorisée pour le club choisi **dans le navigateur** (base IndexedDB `mps-afstudio`) et revient
+  quand on rechoisit ce club ; « Oublier la photo » l'efface. Les photos de stade sont des photos d'agence
+  (Icon Sport, imago) : elles ne sont jamais versionnées ni publiées, comme le dossier de travail `AF/`
+  (ignoré par git).
 
 Les deux se déplacent à la souris sur l'image (molette : taille ; flèches : au pixel ; coller une image remplace
-celle qui est sélectionnée). Les réglages sont mémorisés dans le navigateur, pas les images : elles restent dans
-la page jusqu'à ce qu'on la quitte et ne sont envoyées nulle part.
+celle qui est sélectionnée). Leurs réglages sont mémorisés dans le navigateur.
 
 ## Ballon d'Or (`ballondor.html`)
 

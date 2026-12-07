@@ -54,9 +54,11 @@
 
     <aside class="panel">
       <section class="card">
-        <h2><span class="step">1</span><span data-i18n="site.title">Site</span></h2>
-        <select class="select" id="siteSelect" aria-label="Site" data-i18n-attr="aria-label:site.title"></select>
-        <small class="note" data-i18n="afstudio.siteNote">Le site choisi donne le logo en haut à gauche (« Aucun logo » pour l'enlever).</small>
+        <h2><span class="step">1</span><span data-i18n="afstudio.teamTitle">Club</span></h2>
+        <select class="select" id="teamSelect" aria-label="Club" data-i18n-attr="aria-label:afstudio.teamTitle"></select>
+        <label class="check"><input type="checkbox" id="siteLogoToggle" checked> <span data-i18n="afstudio.siteLogo">Afficher le logo Afrik-Foot</span></label>
+        <select id="siteSelect" hidden></select>
+        <small class="note" data-i18n="afstudio.teamNote">Le club choisi donne le fond et son logo (étape 3). Le logo Afrik-Foot se place du côté opposé au « LIVE ».</small>
       </section>
 
       <section class="card">
@@ -120,8 +122,10 @@
           <img data-role="thumb" alt="" hidden>
           <span data-role="dropText"></span>
         </label>
+        <small class="note" data-role="memo"></small>
         <div class="row-btns">
           <button class="btn small ghost" type="button" data-role="fill" data-i18n="stadium.fill">Remplir toute l'image</button>
+          <button class="btn small ghost" type="button" data-role="clear" data-i18n="stadium.clear">Oublier la photo</button>
         </div>
         <label class="range"><span data-i18n="team.size">Taille</span>
           <input type="range" data-set="scale" min="20" max="300" step="1">

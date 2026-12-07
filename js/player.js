@@ -581,6 +581,43 @@
   });
   const overlayById = (id) => overlays.find((o) => o.id === id) || null;
 
+  // AF Studio : menu des clubs (fond, logo du club, zone du logo du site) à la place du menu des sites
+  const TEAMS = BASE_LAYOUT.clubs || [];
+  let team = null; // club choisi
+  let teamToken = 0;
+
+  // Photos de stade mémorisées par club dans ce navigateur (IndexedDB) : ce sont souvent des photos d'agence,
+  // elles ne sont ni publiées ni partagées. Base indisponible (navigation privée…) : rien n'est mémorisé.
+  const stadiumMemory = {
+    db: null,
+    open() {
+      if (!this.db) {
+        this.db = new Promise((resolve, reject) => {
+          const req = indexedDB.open('mps-afstudio', 1);
+          req.onupgradeneeded = () => req.result.createObjectStore('stadiums', { keyPath: 'id' });
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        }).catch((err) => {
+          this.db = null;
+          throw err;
+        });
+      }
+      return this.db;
+    },
+    async run(mode, fn) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('stadiums', mode);
+        const req = fn(tx.objectStore('stadiums'));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = () => reject(tx.error);
+      });
+    },
+    get(id) { return this.run('readonly', (st) => st.get(id)); },
+    put(rec) { return this.run('readwrite', (st) => st.put(rec)); },
+    remove(id) { return this.run('readwrite', (st) => st.delete(id)); },
+  };
+
   const els = {
     stage: $('#stage'),
     formatField: $('#formatField'),
@@ -592,6 +629,8 @@
     langSelect: $('#langSelect'),
     resetBtn: $('#resetBtn'),
     siteSelect: $('#siteSelect'),
+    teamSelect: $('#teamSelect'),
+    siteToggle: $('#siteLogoToggle'),
     players: $('#players'),
     engineSelect: $('#engineSelect'),
     hardenToggle: $('#hardenToggle'),
@@ -825,7 +864,7 @@
     if (!site) return;
     const m = CFG.siteLogo.margin;
     // Zone du logo : celle du layout s'il en a une (logo plus discret), sinon en haut à droite
-    const box = LAYOUT.logo || { x: W * 0.68 - m, y: m, w: W * 0.32, h: Infinity };
+    const box = (team && team.logo) || LAYOUT.logo || { x: W * 0.68 - m, y: m, w: W * 0.32, h: Infinity };
     const h = Math.min(site.height || CFG.siteLogo.defaultHeight, box.h);
     if (site.img) {
       const { w: iw, h: ih } = imgSize(site.img);
@@ -1266,6 +1305,7 @@
     }
 
     refreshOverlays();
+    if (els.siteToggle) els.siteToggle.checked = !!state.site;
 
     // Bandeau sur l'image pendant un détourage (celui qui tourne, pas ceux en attente)
     const activeIndex = state.players.findIndex((p) => p.busy && !p.queued);
@@ -1314,18 +1354,8 @@
     draw();
   }
 
-  async function setOverlayImage(o, file) {
-    if (!file || !file.type.startsWith('image/')) {
-      toast(t('overlay.badFile'));
-      return;
-    }
-    let img;
-    try {
-      img = await loadBlobImage(file);
-    } catch {
-      toast(t('overlay.badFile'));
-      return;
-    }
+  // Image importée (manual : choisie par l'utilisateur → affichée et sélectionnée) ou chargée avec le club
+  function applyOverlayImage(o, img, name, manual) {
     const { w, h } = imgSize(img);
     const s = Math.min(1, o.max / Math.max(w, h));
     const c = document.createElement('canvas');
@@ -1342,10 +1372,82 @@
       keyed = k ? trimTransparent(k, o.max) : null;
     }
     Object.assign(o, {
-      raw, keyed, name: file.name || t('overlay.pasted'), version: o.version + 1, layer: null,
+      raw, keyed, name, version: o.version + 1, layer: null,
       thumbs: { raw: makeThumb(raw), keyed: keyed ? makeThumb(keyed) : '' },
     });
-    setOverlay(o, { show: true });
+    if (manual) {
+      o.set.show = true;
+      selectOverlay(o);
+    }
+    saveOverlay(o);
+    refreshUI();
+    draw();
+  }
+
+  function clearOverlay(o) {
+    Object.assign(o, { raw: null, keyed: null, name: '', thumbs: { raw: '', keyed: '' }, version: o.version + 1, layer: null, box: null });
+    if (state.overlaySel === o.id) state.overlaySel = null;
+    refreshUI();
+    draw();
+  }
+
+  async function setOverlayImage(o, file) {
+    if (!file || !file.type.startsWith('image/')) {
+      toast(t('overlay.badFile'));
+      return;
+    }
+    let img;
+    try {
+      img = await loadBlobImage(file);
+    } catch {
+      toast(t('overlay.badFile'));
+      return;
+    }
+    const teamId = team && team.id;
+    applyOverlayImage(o, img, file.name || t('overlay.pasted'), true);
+    // Photo du stade : mémorisée pour le club choisi (version réduite, sans métadonnées)
+    if (o.id === 'stadium' && teamId) {
+      const raw = o.raw;
+      canvasToBlob(raw, 'image/jpeg', 0.9)
+        .then((blob) => stadiumMemory.put({ id: teamId, blob, name: o.name, updated: Date.now() }))
+        .catch(() => toast(t('stadium.notSaved')));
+    }
+  }
+
+  // ---------- AF Studio : choix du club ----------
+  // Le club donne le fond, son logo (image « club ») et la zone du logo du site ; la photo du stade est celle
+  // mémorisée pour lui dans ce navigateur
+  function populateTeams() {
+    els.teamSelect.replaceChildren(...TEAMS.map((c) => new Option(c.name, c.id)));
+  }
+
+  async function selectTeam(id) {
+    const token = ++teamToken;
+    team = TEAMS.find((c) => c.id === id) || TEAMS[0];
+    els.teamSelect.value = team.id;
+    prefs.set(`${LAYOUT_ID}:team`, team.id);
+    const current = team;
+    const crest = overlayById('club');
+    const stadium = overlayById('stadium');
+    const jobs = [selectSite(prefs.get(`${LAYOUT_ID}:site`, BASE_LAYOUT.site || ''))];
+    if (crest) {
+      jobs.push((current.crest ? loadImage(current.crest) : Promise.resolve(null)).catch(() => null).then((img) => {
+        if (token !== teamToken) return;
+        if (img) applyOverlayImage(crest, img, current.name, false);
+        else clearOverlay(crest);
+      }));
+    }
+    if (stadium) {
+      jobs.push(stadiumMemory.get(current.id).catch(() => null)
+        .then((rec) => (rec ? loadBlobImage(rec.blob).then((img) => ({ img, name: rec.name })) : null))
+        .catch(() => null)
+        .then((found) => {
+          if (token !== teamToken) return;
+          if (found) applyOverlayImage(stadium, found.img, found.name, false);
+          else clearOverlay(stadium);
+        }));
+    }
+    await Promise.all(jobs);
   }
 
   function buildOverlayCards() {
@@ -1360,6 +1462,8 @@
         dropText: q('dropText'),
         anchors: q('anchors'),
         fill: q('fill'),
+        clear: q('clear'),
+        memo: q('memo'),
         swatches: q('swatches'),
         inputs: [...root.querySelectorAll('[data-set]')],
         outs: [...root.querySelectorAll('[data-out]')],
@@ -1404,6 +1508,12 @@
         });
       }
       if (ui.fill) ui.fill.addEventListener('click', () => setOverlay(o, { x: W / 2, y: H / 2, scale: 1 }));
+      if (ui.clear) {
+        ui.clear.addEventListener('click', () => {
+          clearOverlay(o);
+          if (o.id === 'stadium' && team) stadiumMemory.remove(team.id).catch(() => {});
+        });
+      }
     });
   }
 
@@ -1437,6 +1547,11 @@
         });
       }
       if (ui.fill) ui.fill.disabled = !o.raw;
+      if (ui.clear) {
+        ui.clear.disabled = !o.raw;
+        ui.clear.hidden = !team;
+      }
+      if (ui.memo) ui.memo.textContent = team ? t(o.raw ? 'stadium.memo' : 'stadium.empty', { club: team.name }) : '';
     });
   }
 
@@ -1510,7 +1625,8 @@
     const sites = pageSites();
     const site = sites.find((s) => s.id === id) || (OPTIONAL_LOGO ? null : sites[0]);
     const format = siteFormats(site).find((f) => f.id === prefs.get(`${LAYOUT_ID}:format:${site && site.id}`, '')) || null;
-    const templatePath = (format && format.template) || BASE_LAYOUT.template || (site && site.template);
+    const templatePath = (format && format.template) || (team && team.template) || BASE_LAYOUT.template
+      || (site && site.template);
     const [template, logo] = await Promise.all([
       templatePath ? loadImage(templatePath).catch(() => null) : null,
       // Fond sombre : version claire du logo quand elle existe
@@ -2164,6 +2280,10 @@
       draw();
     });
     els.siteSelect.addEventListener('change', () => selectSite(els.siteSelect.value));
+    if (els.teamSelect) els.teamSelect.addEventListener('change', () => selectTeam(els.teamSelect.value));
+    if (els.siteToggle) {
+      els.siteToggle.addEventListener('change', () => selectSite(els.siteToggle.checked ? BASE_LAYOUT.site : ''));
+    }
     // Pages Ballon d'Or : menu « Visuel » (Top 3, Top 10…) qui ouvre la page du visuel choisi
     const visualSelect = $('#visualSelect');
     if (visualSelect) visualSelect.addEventListener('change', () => { location.href = visualSelect.value; });
@@ -2204,7 +2324,12 @@
   sizeCanvas();
   populateSites();
   refreshUI();
-  selectSite(prefs.get(`${LAYOUT_ID}:site`, BASE_LAYOUT.site || ''));
+  if (TEAMS.length && els.teamSelect) {
+    populateTeams();
+    selectTeam(prefs.get(`${LAYOUT_ID}:team`, TEAMS[0].id));
+  } else {
+    selectSite(prefs.get(`${LAYOUT_ID}:site`, BASE_LAYOUT.site || ''));
+  }
   if (document.fonts) {
     document.fonts.ready.then(draw);
     if (state.title) document.fonts.load(titleFont(state.title.size)).then(draw);
@@ -2212,5 +2337,5 @@
   }
 
   // Exposé pour le débogage dans la console.
-  window.PlayerStudio = { state, setPhoto, draw, overlays, setOverlayImage };
+  window.PlayerStudio = { state, setPhoto, draw, overlays, setOverlayImage, selectTeam, stadiumMemory };
 })();
