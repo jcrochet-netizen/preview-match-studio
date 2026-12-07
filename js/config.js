@@ -80,11 +80,14 @@ window.APP_CONFIG = {
   //   title      : titre facultatif (centre du texte, taille et couleur par défaut, largeur maximale)
   //   siteLogo   : 'optional' → menu des sites avec « Aucun logo »
   //   sport      : sport des sites proposés (par défaut 'nba')
+  //   site       : site choisi à la première visite (ensuite, le dernier choisi sur la page)
   //   dark       : fond sombre → logos en version claire (logoOnDark) quand elle existe
   //   filePrefix : début du nom de fichier exporté
   playerLayouts: {
     player: { template: 'assets/templates/base.png', players: 1 },
     player2: { template: 'assets/templates/base.png', players: 2 },
+    // AF Studio : comme « 1 joueur », avec les sites football et Afrik-Foot choisi par défaut (site)
+    afstudio: { template: 'assets/templates/base.png', players: 1, sport: 'football', site: 'afrik-foot' },
     // Trois panneaux inclinés : sol lumineux à y = 596, séparateurs mesurés sur le template
     ballondor: {
       template: 'assets/templates/ballondor-top3.png',

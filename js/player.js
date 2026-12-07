@@ -1723,7 +1723,7 @@
   sizeCanvas();
   populateSites();
   refreshUI();
-  selectSite(prefs.get(`${LAYOUT_ID}:site`, ''));
+  selectSite(prefs.get(`${LAYOUT_ID}:site`, BASE_LAYOUT.site || ''));
   if (document.fonts) {
     document.fonts.ready.then(draw);
     if (state.title) document.fonts.load(titleFont(state.title.size)).then(draw);

@@ -52,6 +52,14 @@ sont détourées l'une après l'autre. Le sélecteur « 1 joueur / 2 joueurs » 
   Toutes sauf Originale donnent aussi la même luminosité aux joueurs (photos de sources différentes).
   Les réglages de chaque ambiance sont dans `js/config.js` (`lightLooks`).
 
+### AF Studio (`afstudio.html`)
+
+Même outil que « 1 joueur » (détourage, placement, lumière, export), dans son propre onglet : le menu
+« Site » propose les sites football, avec Afrik-Foot choisi à la première visite. Les réglages de la page
+(site, positions…) sont enregistrés à part de ceux de « 1 joueur ». Mise en page : `playerLayouts.afstudio`
+dans `js/config.js` ; pour un fond propre à AF Studio, remplacer `template` par son image dans
+`assets/templates/` (et l'ajouter à `.gitignore` en exception pour qu'il soit publié).
+
 ## Ballon d'Or (`ballondor.html`)
 
 Le menu « Visuel » en haut du panneau passe d'un visuel Ballon d'Or à l'autre : « Top 3 »
