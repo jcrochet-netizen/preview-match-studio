@@ -317,6 +317,175 @@
     return c;
   }
 
+  // ---------- Flou gaussien sur un plan de valeurs (Float32Array w × h) ----------
+  // Petits rayons : noyau gaussien exact ; grands rayons : trois flous en boîte (même rendu, bien plus rapide).
+  // Les bords de l'image sont prolongés (ils ne s'assombrissent pas et ne deviennent pas transparents).
+  function gaussKernel(sigma) {
+    const r = Math.max(1, Math.ceil(sigma * 3));
+    const k = new Float32Array(2 * r + 1);
+    let sum = 0;
+    for (let j = -r; j <= r; j++) {
+      k[j + r] = Math.exp(-(j * j) / (2 * sigma * sigma));
+      sum += k[j + r];
+    }
+    return k.map((v) => v / sum);
+  }
+
+  function convolve(src, dst, w, h, k, vertical) {
+    const r = (k.length - 1) / 2;
+    const [len, lines, step, stride] = vertical ? [h, w, w, 1] : [w, h, 1, w];
+    for (let line = 0; line < lines; line++) {
+      const base = line * stride;
+      for (let pos = 0; pos < len; pos++) {
+        let s = 0;
+        for (let j = -r; j <= r; j++) {
+          const q = pos + j < 0 ? 0 : pos + j >= len ? len - 1 : pos + j;
+          s += src[base + q * step] * k[j + r];
+        }
+        dst[base + pos * step] = s;
+      }
+    }
+  }
+
+  function boxBlur(src, dst, w, h, r, vertical) {
+    const [len, lines, step, stride] = vertical ? [h, w, w, 1] : [w, h, 1, w];
+    const inv = 1 / (2 * r + 1);
+    for (let line = 0; line < lines; line++) {
+      const base = line * stride;
+      const at = (q) => src[base + (q < 0 ? 0 : q >= len ? len - 1 : q) * step];
+      let acc = at(0) * (r + 1);
+      for (let q = 1; q <= r; q++) acc += at(q);
+      for (let pos = 0; pos < len; pos++) {
+        dst[base + pos * step] = acc * inv;
+        acc += at(pos + r + 1) - at(pos - r);
+      }
+    }
+  }
+
+  function blurPlane(src, w, h, sigma) {
+    const out = Float32Array.from(src);
+    if (!(sigma > 0.3)) return out;
+    const tmp = new Float32Array(src.length);
+    if (sigma <= 2.5) {
+      const k = gaussKernel(sigma);
+      convolve(out, tmp, w, h, k, false);
+      convolve(tmp, out, w, h, k, true);
+      return out;
+    }
+    // Largeurs des trois boîtes équivalentes au flou gaussien
+    const ideal = Math.sqrt(4 * sigma * sigma + 1);
+    let wl = Math.floor(ideal);
+    if (wl % 2 === 0) wl--;
+    const m = Math.round((12 * sigma * sigma - 3 * wl * wl - 12 * wl - 9) / (-4 * wl - 4));
+    for (let n = 0; n < 3; n++) {
+      const r = ((n < m ? wl : wl + 2) - 1) / 2;
+      boxBlur(out, tmp, w, h, r, false);
+      boxBlur(tmp, out, w, h, r, true);
+    }
+    return out;
+  }
+
+  // « Améliorer la qualité du joueur » (pages qui proposent l'option) :
+  //   - petite photo affichée agrandie : agrandie d'abord avec un lissage de qualité, le reste se fait à
+  //     cette résolution ;
+  //   - contours (edges, 0 à 1) : bord lissé (plus de marches d'escalier ni de mèches fantômes) puis
+  //     resserré, et couleur du fond retirée du liseré (remplacée par celle du joueur, juste à côté) ;
+  //   - traits (sharp, 0 à 1) : netteté sur la luminosité seule (pas de franges colorées), avec un seuil
+  //     pour ne pas accentuer le grain, et un peu de clarté (micro-contraste) dans les tons moyens.
+  // Les rayons sont exprimés en pixels de l'image finale ; k = pixels de l'image finale par pixel de la
+  // photo quand le joueur est à 100 %.
+  function enhancePlayer(src, { sharp, edges, k }) {
+    const up = k > 1.05 ? Math.min(2, k * 1.25, 2600 / Math.max(src.width, src.height)) : 1;
+    const w = Math.max(1, Math.round(src.width * up));
+    const h = Math.max(1, Math.round(src.height * up));
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, w, h);
+    const px = (outPx) => (outPx * w) / src.width / k; // pixels de l'image finale → pixels de travail
+    const img = x.getImageData(0, 0, w, h);
+    const p = img.data;
+    const n = w * h;
+    const a0 = new Float32Array(n);
+    for (let j = 0; j < n; j++) a0[j] = p[j * 4 + 3] / 255;
+    let a = a0;
+
+    if (edges > 0) {
+      // Bord lissé puis resserré autour de 50 % d'opacité : un contour net, sans escalier
+      const sm = blurPlane(a0, w, h, px(0.35 + 0.45 * edges));
+      const gain = 1 + 2.2 * edges;
+      a = new Float32Array(n);
+      for (let j = 0; j < n; j++) a[j] = clamp((sm[j] - 0.5) * gain + 0.5, 0, 1);
+      // Liseré : couleur moyenne des pixels bien opaques du joueur tout proches
+      const wt = new Float32Array(n);
+      const R = new Float32Array(n);
+      const G = new Float32Array(n);
+      const B = new Float32Array(n);
+      for (let j = 0; j < n; j++) {
+        const v = smooth((a0[j] - 0.8) / 0.2);
+        wt[j] = v;
+        R[j] = p[j * 4] * v;
+        G[j] = p[j * 4 + 1] * v;
+        B[j] = p[j * 4 + 2] * v;
+      }
+      const sd = px(2.5);
+      const bw = blurPlane(wt, w, h, sd);
+      const br = blurPlane(R, w, h, sd);
+      const bg = blurPlane(G, w, h, sd);
+      const bb = blurPlane(B, w, h, sd);
+      const dec = Math.min(1, edges * 2);
+      for (let j = 0; j < n; j++) {
+        if (!a[j]) continue;
+        if (bw[j] < 0.02) {
+          if (a0[j] < 0.05) a[j] = 0; // pixel du fond sans couleur de joueur à proximité
+          continue;
+        }
+        // Pixels presque transparents à l'origine : leur couleur est celle du fond, toujours remplacée
+        const tt = a0[j] < 0.05 ? 1 : dec * clamp((1 - a0[j]) * 2, 0, 1);
+        if (!tt) continue;
+        const i = j * 4;
+        p[i] += (br[j] / bw[j] - p[i]) * tt;
+        p[i + 1] += (bg[j] / bw[j] - p[i + 1]) * tt;
+        p[i + 2] += (bb[j] / bw[j] - p[i + 2]) * tt;
+      }
+    }
+
+    if (sharp > 0) {
+      // Luminosité pondérée par l'opacité : le fond transparent n'entre pas dans les moyennes (pas de halo)
+      const L = new Float32Array(n);
+      const La = new Float32Array(n);
+      for (let j = 0; j < n; j++) {
+        const i = j * 4;
+        L[j] = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+        La[j] = L[j] * a[j];
+      }
+      const s1 = px(0.8);
+      const fa = blurPlane(a, w, h, s1);
+      const fl = blurPlane(La, w, h, s1);
+      const s2 = px(8);
+      const ca = blurPlane(a, w, h, s2);
+      const cl = blurPlane(La, w, h, s2);
+      const amount = 1.5 * sharp;
+      const clarity = 0.15 * sharp;
+      const thr = 4; // écarts plus petits (grain, compression JPEG) à peine accentués
+      for (let j = 0; j < n; j++) {
+        if (!a[j]) continue;
+        let d = L[j] - fl[j] / Math.max(fa[j], 1e-4);
+        d *= smooth(Math.abs(d) / thr);
+        const m = (2 * L[j]) / 255 - 1;
+        const dl = clamp(amount * d + clarity * (1 - m * m) * (L[j] - cl[j] / Math.max(ca[j], 1e-4)), -50, 50);
+        const i = j * 4;
+        p[i] += dl;
+        p[i + 1] += dl;
+        p[i + 2] += dl;
+      }
+    }
+
+    for (let j = 0; j < n; j++) p[j * 4 + 3] = Math.round(a[j] * 255);
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+
   // Retire le fond uni (blanc le plus souvent) relié aux bords d'un logo : remplissage depuis les bords, puis bord
   // du logo adouci et débarrassé du reflet du fond. null si le logo est déjà transparent ou sans fond uni.
   function keyBackground(src) {
@@ -509,6 +678,10 @@
     nameX: nameStart(i).x,
     nameY: nameStart(i).y,
     trim: prefs.get('player:trim', 2), // pixels rognés sur le contour (image finale, joueur à 100 %)
+    // « Améliorer la qualité du joueur » : netteté des traits et finesse des contours (%), mémorisées par page
+    enhance: { on: false, sharp: 60, edges: 50, ...prefs.get(`${LAYOUT_ID}:enhance`, {}) },
+    enhanced: null, // résultat en cache
+    enhKey: null,
     busy: false,
     queued: false,
     progress: null, // { frac, text }
@@ -1118,6 +1291,12 @@
         sizeOut: q('sizeOut'),
         flip: q('flip'),
         trim: q('trim'),
+        enhance: q('enhance'),
+        enhanceBox: q('enhanceBox'),
+        sharp: q('sharp'),
+        sharpOut: q('sharpOut'),
+        edges: q('edges'),
+        edgesOut: q('edgesOut'),
         rerun: q('rerun'),
         cutoutBtn: q('cutout'),
       };
@@ -1169,6 +1348,32 @@
         refreshUI();
         draw();
       });
+      // « Améliorer la qualité du joueur » (seulement si la carte propose l'option) : le calcul est relancé
+      // peu après le dernier mouvement du curseur, pour rester fluide
+      if (card.enhance) {
+        let timer = 0;
+        const update = (now) => {
+          const p = state.players[i];
+          p.enhance = { on: card.enhance.checked, sharp: Number(card.sharp.value), edges: Number(card.edges.value) };
+          prefs.set(`${LAYOUT_ID}:enhance`, p.enhance);
+          clearTimeout(timer);
+          const run = () => {
+            if (!p.rawCutout || p.busy) return;
+            applyCutout(i);
+            state.selected = i;
+            refreshUI();
+            draw();
+          };
+          if (now) run();
+          else {
+            refreshUI();
+            timer = setTimeout(run, 150);
+          }
+        };
+        card.enhance.addEventListener('change', () => update(true));
+        card.sharp.addEventListener('input', () => update(false));
+        card.edges.addEventListener('input', () => update(false));
+      }
       card.flip.addEventListener('change', () => {
         state.players[i].flip = card.flip.checked;
         state.selected = i;
@@ -1275,6 +1480,16 @@
       card.flip.disabled = !p.cutout;
       card.trim.value = String(p.trim);
       card.trim.disabled = !p.rawCutout || p.busy;
+      if (card.enhance) {
+        card.enhance.checked = p.enhance.on;
+        card.enhance.disabled = p.busy;
+        card.enhanceBox.hidden = !p.enhance.on;
+        card.sharp.value = p.enhance.sharp;
+        card.sharpOut.textContent = `${p.enhance.sharp} %`;
+        card.edges.value = p.enhance.edges;
+        card.edgesOut.textContent = `${p.enhance.edges} %`;
+        card.sharp.disabled = card.edges.disabled = p.busy;
+      }
       card.rerun.hidden = !p.photo;
       card.rerun.disabled = p.busy;
       card.cutoutBtn.hidden = !p.cutout;
@@ -1713,13 +1928,25 @@
     if (c && state.harden) c = hardenAlpha(c);
     // Rognage exprimé en pixels de l'image finale, converti en pixels de la photo
     if (c && p.trim > 0) c = erodeAlpha(c, p.trim / baseScale(c, i));
+    // Qualité du joueur (netteté, contours), gardée en cache tant que rien ne change
+    const en = p.enhance;
+    const enhancing = !!(c && cards[i].enhance && en.on && (en.sharp > 0 || en.edges > 0));
+    if (enhancing) {
+      const k = baseScale(c, i);
+      const key = `${state.harden}:${p.trim}:${en.sharp}:${en.edges}:${k.toFixed(3)}`;
+      if (p.enhKey !== key) {
+        p.enhanced = enhancePlayer(c, { sharp: en.sharp / 100, edges: en.edges / 100, k });
+        p.enhKey = key;
+      }
+      c = p.enhanced;
+    }
     // Ambiance de lumière, dosée par « Intensité »
     const look = LOOKS.find((l) => l.id === state.look.id);
     if (c && look && look.id !== 'none' && state.look.strength > 0) {
       let edge = null;
       if (look.rim) {
         // Distances au fond gardées en cache tant que le contour du joueur ne change pas
-        const key = `${state.harden}:${p.trim}`;
+        const key = `${state.harden}:${p.trim}:${enhancing ? p.enhKey : ''}`;
         if (p.edgeKey !== key) {
           p.edge = edgeDistanceOf(c);
           p.edgeKey = key;
@@ -1767,6 +1994,7 @@
       p.rawCutout = trimmed;
       p.luma = meanLuma(trimmed);
       p.edgeKey = null;
+      p.enhKey = null;
       applyCutout(i);
       if (!p.placed) {
         p.scale = 1;

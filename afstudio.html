@@ -216,6 +216,20 @@
           <option value="5">5 px</option>
         </select>
       </label>
+      <div class="enhance">
+        <label class="check"><input type="checkbox" data-role="enhance"> <span data-i18n="enhance.toggle">Améliorer la qualité du joueur</span></label>
+        <div class="enhance-box" data-role="enhanceBox" hidden>
+          <label class="range"><span data-i18n="enhance.sharp">Netteté des traits</span>
+            <input type="range" min="0" max="100" step="5" value="60" data-role="sharp">
+            <output data-role="sharpOut"></output>
+          </label>
+          <label class="range"><span data-i18n="enhance.edges">Finesse des contours</span>
+            <input type="range" min="0" max="100" step="5" value="50" data-role="edges">
+            <output data-role="edgesOut"></output>
+          </label>
+          <small class="note" data-i18n="enhance.note">Traits plus précis (visage, maillot) et contour plus propre, sans liseré du fond. Calcul fait dans le navigateur, sans IA.</small>
+        </div>
+      </div>
       <div class="row-btns">
         <button class="btn small ghost" type="button" data-role="rerun" hidden data-i18n="player.rerun">Relancer le détourage</button>
         <button class="btn small ghost" type="button" data-role="cutout" hidden data-i18n="player.downloadCutout">Télécharger le joueur seul (PNG)</button>

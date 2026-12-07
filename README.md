@@ -86,6 +86,22 @@ Deux images facultatives se posent en plus du joueur, chacune avec sa carte :
 Les deux se déplacent à la souris sur l'image (molette : taille ; flèches : au pixel ; coller une image remplace
 celle qui est sélectionnée). Leurs réglages sont mémorisés dans le navigateur.
 
+La carte du joueur propose en plus **« Améliorer la qualité du joueur »** (décochée au départ), avec deux
+curseurs de 0 à 100 % :
+
+- **Netteté des traits** : accentue les détails (visage, maillot, cheveux) sur la luminosité seule, donc sans
+  franges colorées, avec un seuil qui laisse le grain et les artefacts JPEG de côté, plus un peu de
+  micro-contraste dans les tons moyens.
+- **Finesse des contours** : lisse le bord du détourage (plus de marches d'escalier ni de mèches fantômes), le
+  resserre, et remplace la couleur du fond restée sur le liseré par celle du joueur juste à côté.
+
+Une petite photo affichée plus grande qu'elle n'est est d'abord agrandie (jusqu'à × 2) avec un lissage de
+qualité, et l'affinage se fait à cette résolution. Tout est calculé dans le navigateur, sans IA ni envoi de la
+photo ; les rayons sont réglés en pixels de l'image finale, l'effet est donc le même quelle que soit la taille
+de la photo. Le résultat s'applique aussi au PNG « Télécharger le joueur seul ». Code : `enhancePlayer()` dans
+`js/player.js` ; l'option apparaît sur toute page dont la carte du joueur contient les champs
+`data-role="enhance"`, `sharp` et `edges`.
+
 ## Ballon d'Or (`ballondor.html`)
 
 Le menu « Visuel » en haut du panneau passe d'un visuel Ballon d'Or à l'autre : « Top 3 »
