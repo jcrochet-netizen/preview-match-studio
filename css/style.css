@@ -725,3 +725,19 @@ output { text-align: right; font-size: 12.5px; color: var(--text); font-variant-
 .result-thumb { flex: none; padding: 0; border: 2px solid var(--line-2); border-radius: 8px; background: none; overflow: hidden; cursor: pointer; }
 .result-thumb img { display: block; height: 72px; width: auto; }
 .result-thumb[aria-pressed="true"] { border-color: var(--accent); }
+
+/* AF Studio : cartes des images en surimpression (logo du club, stade) */
+.overlay-card .drop { margin-top: 12px; }
+.overlay-card .overlay-anchors { margin-top: 12px; }
+.overlay-card .range { grid-template-columns: 118px 1fr 46px; }
+.overlay-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.overlay-card .sub-title {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}

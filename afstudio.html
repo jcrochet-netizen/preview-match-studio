@@ -56,7 +56,7 @@
       <section class="card">
         <h2><span class="step">1</span><span data-i18n="site.title">Site</span></h2>
         <select class="select" id="siteSelect" aria-label="Site" data-i18n-attr="aria-label:site.title"></select>
-        <small class="note" data-i18n="player.siteNote">Le site choisi donne le logo en haut à droite.</small>
+        <small class="note" data-i18n="afstudio.siteNote">Le site choisi donne le logo en haut à gauche (« Aucun logo » pour l'enlever).</small>
       </section>
 
       <section class="card">
@@ -64,8 +64,83 @@
         <div id="players"></div>
       </section>
 
+      <!-- Images en surimpression : logo du club et photo du stade (data-overlay ; réglages data-set, mémorisés) -->
+      <section class="card overlay-card" data-overlay="club">
+        <h2><span class="step">3</span><span data-i18n="club.title">Logo du club</span></h2>
+        <label class="check"><input type="checkbox" data-set="show" checked> <span data-i18n="club.show">Afficher le logo du club</span></label>
+        <label class="drop" data-role="drop">
+          <input type="file" accept="image/*" hidden data-role="file">
+          <img data-role="thumb" alt="" hidden>
+          <span data-role="dropText"></span>
+        </label>
+        <label class="check"><input type="checkbox" data-set="key" checked> <span data-i18n="club.key">Retirer le fond blanc autour du logo</span></label>
+        <div class="seg seg-block overlay-anchors" data-role="anchors" role="group" aria-label="Position" data-i18n-attr="aria-label:overlay.place">
+          <button type="button" data-anchor="left" data-i18n="player.left">À gauche</button>
+          <button type="button" data-anchor="center" data-i18n="player.center">Au centre</button>
+          <button type="button" data-anchor="right" data-i18n="player.right">À droite</button>
+        </div>
+        <label class="range"><span data-i18n="team.size">Taille</span>
+          <input type="range" data-set="scale" min="20" max="300" step="1">
+          <output data-out="scale"></output>
+        </label>
+        <label class="range"><span data-i18n="overlay.alpha">Transparence</span>
+          <input type="range" data-set="alpha" min="0" max="95" step="1">
+          <output data-out="alpha"></output>
+        </label>
+        <label class="check"><input type="checkbox" data-set="behind" checked> <span data-i18n="overlay.behind">Derrière le joueur</span></label>
+        <h3 class="sub-title" data-i18n="club.effects">Effets</h3>
+        <label class="range"><span data-i18n="club.glowOut">Lumière sortante</span>
+          <input type="range" data-set="glowOut" min="0" max="100" step="5">
+          <output data-out="glowOut"></output>
+        </label>
+        <label class="range"><span data-i18n="club.glowIn">Lumière entrante</span>
+          <input type="range" data-set="glowIn" min="0" max="100" step="5">
+          <output data-out="glowIn"></output>
+        </label>
+        <label class="range"><span data-i18n="club.shadow">Ombre</span>
+          <input type="range" data-set="shadow" min="0" max="100" step="5">
+          <output data-out="shadow"></output>
+        </label>
+        <div class="inline-field">
+          <span data-i18n="club.color">Couleur de la lumière</span>
+          <span class="color-pick" data-role="swatches">
+            <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="Blanc" data-i18n-attr="title:title.white;aria-label:title.white"></button>
+            <button type="button" class="swatch" data-color="#f5c542" style="background:#f5c542" title="Or" data-i18n-attr="title:title.gold;aria-label:title.gold"></button>
+            <input type="color" data-set="color" value="#ffffff" aria-label="Couleur de la lumière" data-i18n-attr="aria-label:club.color">
+          </span>
+        </div>
+        <small class="note" data-i18n="club.note">Glissez le logo sur l'image pour le déplacer, molette pour la taille. Un effet à 0 % est désactivé.</small>
+      </section>
+
+      <section class="card overlay-card" data-overlay="stadium">
+        <h2><span class="step">4</span><span data-i18n="stadium.title">Stade en surimpression</span></h2>
+        <label class="check"><input type="checkbox" data-set="show" checked> <span data-i18n="stadium.show">Afficher le stade</span></label>
+        <label class="drop" data-role="drop">
+          <input type="file" accept="image/*" hidden data-role="file">
+          <img data-role="thumb" alt="" hidden>
+          <span data-role="dropText"></span>
+        </label>
+        <div class="row-btns">
+          <button class="btn small ghost" type="button" data-role="fill" data-i18n="stadium.fill">Remplir toute l'image</button>
+        </div>
+        <label class="range"><span data-i18n="team.size">Taille</span>
+          <input type="range" data-set="scale" min="20" max="300" step="1">
+          <output data-out="scale"></output>
+        </label>
+        <label class="range"><span data-i18n="overlay.alpha">Transparence</span>
+          <input type="range" data-set="alpha" min="0" max="95" step="1">
+          <output data-out="alpha"></output>
+        </label>
+        <label class="range"><span data-i18n="stadium.feather">Bords fondus</span>
+          <input type="range" data-set="feather" min="0" max="100" step="5">
+          <output data-out="feather"></output>
+        </label>
+        <label class="check"><input type="checkbox" data-set="behind" checked> <span data-i18n="overlay.behind">Derrière le joueur</span></label>
+        <small class="note" data-i18n="stadium.note">Glissez la photo sur l'image pour la déplacer, molette pour la taille. À 100 %, elle couvre toute l'image.</small>
+      </section>
+
       <section class="card">
-        <h2><span class="step">3</span><span data-i18n="look.title">Lumière</span></h2>
+        <h2><span class="step">5</span><span data-i18n="look.title">Lumière</span></h2>
         <div class="look-grid" id="lookGrid" role="group" aria-label="Lumière" data-i18n-attr="aria-label:look.title"></div>
         <label class="range"><span data-i18n="look.strength">Intensité</span>
           <input type="range" id="lookStrength" min="0" max="100" step="5" value="100">
@@ -75,7 +150,7 @@
       </section>
 
       <section class="card">
-        <h2><span class="step">4</span><span data-i18n="player.settingsTitle">Réglages du détourage</span></h2>
+        <h2><span class="step">6</span><span data-i18n="player.settingsTitle">Réglages du détourage</span></h2>
         <label class="field"><span data-i18n="player.engine">Moteur de détourage</span>
           <select class="select" id="engineSelect">
             <option value="isnet" data-i18n="player.engineBest">Haute qualité — pleine précision (≈ 170 Mo, recommandé)</option>
@@ -89,7 +164,7 @@
       </section>
 
       <section class="card">
-        <h2><span class="step">5</span><span data-i18n="export.title">Aperçu &amp; téléchargement</span></h2>
+        <h2><span class="step">7</span><span data-i18n="export.title">Aperçu &amp; téléchargement</span></h2>
         <button class="btn primary block" id="previewBtn" type="button" data-i18n="export.preview">Prévisualiser</button>
       </section>
     </aside>

@@ -317,6 +317,123 @@
     return c;
   }
 
+  // Retire le fond uni (blanc le plus souvent) relié aux bords d'un logo : remplissage depuis les bords, puis bord
+  // du logo adouci et débarrassé du reflet du fond. null si le logo est déjà transparent ou sans fond uni.
+  function keyBackground(src) {
+    const w = src.width;
+    const h = src.height;
+    const n = w * h;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(src, 0, 0);
+    const img = cx.getImageData(0, 0, w, h);
+    const d = img.data;
+    const border = [];
+    for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
+    for (let y = 1; y < h - 1; y++) border.push(y * w, y * w + w - 1);
+    if (border.filter((i) => d[i * 4 + 3] < 200).length > border.length * 0.1) return null;
+    // Couleur du fond : la plus fréquente sur les bords (par paliers de 16 niveaux), moyennée
+    const bins = new Map();
+    border.forEach((i) => {
+      const k = ((d[i * 4] >> 4) << 8) | ((d[i * 4 + 1] >> 4) << 4) | (d[i * 4 + 2] >> 4);
+      const b = bins.get(k) || [0, 0, 0, 0];
+      b[0] += d[i * 4];
+      b[1] += d[i * 4 + 1];
+      b[2] += d[i * 4 + 2];
+      b[3]++;
+      bins.set(k, b);
+    });
+    const top = [...bins.values()].sort((a, b) => b[3] - a[3])[0];
+    if (top[3] < border.length * 0.3) return null;
+    const bg = [top[0] / top[3], top[1] / top[3], top[2] / top[3]];
+    const dist = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = d[i * 4] - bg[0];
+      const g = d[i * 4 + 1] - bg[1];
+      const b = d[i * 4 + 2] - bg[2];
+      dist[i] = Math.sqrt(r * r + g * g + b * b);
+    }
+    const LO = 16;
+    const HI = 60;
+    // Fond relié aux bords
+    const flood = new Uint8Array(n);
+    const queue = new Int32Array(n);
+    let head = 0;
+    let tail = 0;
+    const push = (j) => {
+      if (!flood[j] && dist[j] < HI) {
+        flood[j] = 1;
+        queue[tail++] = j;
+      }
+    };
+    border.forEach(push);
+    while (head < tail) {
+      const i = queue[head++];
+      const x = i % w;
+      if (x > 0) push(i - 1);
+      if (x < w - 1) push(i + 1);
+      if (i >= w) push(i - w);
+      if (i < n - w) push(i + w);
+    }
+    if (!tail) return null;
+    const clear = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (flood[i] && dist[i] < LO) clear[i] = 1;
+    // Bord du logo (à 2 px du fond) : un pixel mêlé au fond est sur la droite fond → couleur la plus marquée
+    // autour ; son opacité est sa position sur cette droite, et sa couleur est corrigée du fond
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (clear[i]) {
+          d[i * 4 + 3] = 0;
+          continue;
+        }
+        let near = false;
+        let ref = -1;
+        for (let yy = Math.max(0, y - 2); yy <= Math.min(h - 1, y + 2); yy++) {
+          for (let xx = Math.max(0, x - 2); xx <= Math.min(w - 1, x + 2); xx++) {
+            const j = yy * w + xx;
+            if (clear[j]) near = true;
+            else if (ref < 0 || dist[j] > dist[ref]) ref = j;
+          }
+        }
+        if (!near && !flood[i]) continue;
+        let a = flood[i] ? smooth((dist[i] - LO) / (HI - LO)) : 1;
+        if (ref >= 0 && dist[ref] > HI) {
+          const f = [0, 1, 2].map((k) => d[ref * 4 + k] - bg[k]);
+          const p = [0, 1, 2].map((k) => d[i * 4 + k] - bg[k]);
+          const at = clamp((p[0] * f[0] + p[1] * f[1] + p[2] * f[2]) / (dist[ref] * dist[ref]), 0, 1);
+          const res = Math.hypot(p[0] - at * f[0], p[1] - at * f[1], p[2] - at * f[2]);
+          if (res < 32) a = at;
+        }
+        if (a < 0.04) {
+          d[i * 4 + 3] = 0;
+        } else if (a < 1) {
+          for (let k = 0; k < 3; k++) d[i * 4 + k] = clamp(bg[k] + (d[i * 4 + k] - bg[k]) / a, 0, 255);
+          d[i * 4 + 3] = Math.round(d[i * 4 + 3] * a);
+        }
+      }
+    }
+    cx.putImageData(img, 0, 0);
+    return c;
+  }
+
+  // Vignette (aperçu dans la carte) au format PNG
+  function makeThumb(src) {
+    const { w, h } = imgSize(src);
+    const s = Math.min(1, 96 / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * s));
+    c.height = Math.max(1, Math.round(h * s));
+    const cx = c.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  }
+
+  const rgba = (hex, a) => `rgba(${hexToRgb(hex).map((v) => Math.round(v * 255)).join(', ')}, ${a})`;
+
   const prefs = {
     get(key, fallback) {
       try {
@@ -422,6 +539,8 @@
     } : null,
     nameSelected: -1,
     nameHover: -1,
+    overlaySel: null, // image en surimpression sélectionnée (id)
+    overlayHover: null,
     guides: [],
   };
   let titleBox = null; // cadre du titre, calculé au dernier rendu (sélection et déplacement)
@@ -430,6 +549,37 @@
   let siteToken = 0;
   let queue = Promise.resolve(); // les détourages passent l'un après l'autre
   const preview = { url: '', blob: null };
+
+  // Images en surimpression (AF Studio), dans l'ordre d'affichage : photo du stade, puis logo du club.
+  // Réglages (set) mémorisés sur la page ; les images restent dans la page.
+  const OVERLAY_DEFS = [
+    { id: 'stadium', cfg: BASE_LAYOUT.stadium, max: 2400, cover: true, extra: { feather: 0 } },
+    {
+      id: 'club', cfg: BASE_LAYOUT.clubLogo, max: 800, keyable: true,
+      extra: { key: true, glowOut: 0, glowIn: 0, shadow: 0, color: '#ffffff' },
+    },
+  ];
+  const overlays = OVERLAY_DEFS.filter((d) => d.cfg && $(`[data-overlay="${d.id}"]`)).map((d) => {
+    const home = { x: d.cfg.x ?? W / 2, y: d.cfg.y ?? H / 2 };
+    return {
+      ...d,
+      home,
+      set: {
+        show: true, behind: true, scale: 1, alpha: d.cfg.alpha || 0, ...home, ...d.extra,
+        ...prefs.get(`${LAYOUT_ID}:${d.id}`, {}),
+      },
+      raw: null, // image importée (réduite ; logo recadré)
+      keyed: null, // logo au fond retiré
+      name: '',
+      thumbs: { raw: '', keyed: '' },
+      version: 0,
+      layer: null, // image avec ses effets, en cache
+      layerKey: '',
+      box: null, // cadre au dernier rendu
+      ui: null,
+    };
+  });
+  const overlayById = (id) => overlays.find((o) => o.id === id) || null;
 
   const els = {
     stage: $('#stage'),
@@ -579,6 +729,8 @@
       c.fillRect(0, 0, W, H);
     }
 
+    overlays.forEach((o) => { o.box = null; });
+    shownOverlays(true).forEach((o) => drawOverlayImage(c, o));
     drawOrder().forEach((i) => {
       const p = state.players[i];
       if (!p.cutout) return;
@@ -599,6 +751,7 @@
       }
       c.restore();
     });
+    shownOverlays(false).forEach((o) => drawOverlayImage(c, o));
 
     drawNames(c, k);
     drawTitle(c, k);
@@ -682,14 +835,14 @@
         dw = box.w;
         dh = (ih * dw) / iw;
       }
-      c.drawImage(site.img, box.x + box.w - dw, box.y, dw, dh);
+      c.drawImage(site.img, box.align === 'left' ? box.x : box.x + box.w - dw, box.y, dw, dh);
       return;
     }
     c.save();
     c.font = `800 ${Math.round(h * 0.5)}px Inter, system-ui, sans-serif`;
     const padX = h * 0.42;
     const bw = Math.min(c.measureText(site.name).width + padX * 2, box.w);
-    const bx = box.x + box.w - bw;
+    const bx = box.align === 'left' ? box.x : box.x + box.w - bw;
     c.fillStyle = 'rgba(0, 0, 0, 0.5)';
     roundRect(c, bx, box.y, bw, h, h / 2);
     c.fill();
@@ -697,6 +850,119 @@
     c.textBaseline = 'middle';
     c.fillText(site.name, bx + padX, box.y + h / 2 + 1, bw - padX * 2);
     c.restore();
+  }
+
+  // ---------- Images en surimpression (logo du club, stade) ----------
+  const overlayImage = (o) => (o.raw ? (o.keyable && o.set.key && o.keyed) || o.raw : null);
+  const shownOverlays = (behind) => overlays.filter((o) => o.set.show && o.raw && o.set.behind === behind);
+  // À 100 % : logo de cfg.size px (plus grand côté) ; photo du stade qui couvre toute l'image
+  function overlayScale(o, img) {
+    const { w, h } = imgSize(img);
+    return (o.cover ? Math.max(W / w, H / h) : o.cfg.size / Math.max(w, h)) * o.set.scale;
+  }
+
+  // Image avec ses effets, calculée à la taille de l'image importée et gardée en cache. Logo : ombre, lumière
+  // sortante (halo), logo, lumière entrante (lueur sur son bord intérieur). Stade : bords fondus.
+  // pad : marge autour de l'image pour les effets qui débordent.
+  function overlayLayer(o) {
+    const img = overlayImage(o);
+    const st = o.set;
+    const key = [o.version, img === o.keyed, ...(o.keyable ? [st.glowOut, st.glowIn, st.shadow, st.color] : [st.feather])].join('|');
+    if (o.layer && o.layerKey === key) return o.layer;
+    const { w, h } = imgSize(img);
+    const D = Math.max(w, h);
+    const pad = o.keyable && (st.glowOut || st.glowIn || st.shadow) ? Math.ceil(D * 0.3) : 0;
+    const canvasOf = (cw, ch) => {
+      const cc = document.createElement('canvas');
+      cc.width = cw;
+      cc.height = ch;
+      return cc;
+    };
+    const c = canvasOf(w + pad * 2, h + pad * 2);
+    const cx = c.getContext('2d');
+    const OFF = c.width + 20;
+    // Ombre seule de src : l'image est dessinée hors du canevas, son ombre décalée retombe à sa place
+    const shadowOf = (tc, src, x, y, color, blur, dx = 0, dy = 0) => {
+      tc.save();
+      tc.shadowColor = color;
+      tc.shadowBlur = blur;
+      tc.shadowOffsetX = OFF + dx;
+      tc.shadowOffsetY = dy;
+      tc.drawImage(src, x - OFF, y);
+      tc.restore();
+    };
+    if (o.keyable) {
+      if (st.shadow) {
+        const s = st.shadow / 100;
+        shadowOf(cx, img, pad, pad, `rgba(0, 0, 0, ${0.3 + 0.45 * s})`, D * (0.015 + 0.045 * s), D * 0.012 * s, D * (0.008 + 0.03 * s));
+      }
+      if (st.glowOut) {
+        const s = st.glowOut / 100;
+        for (let k = 0; k < 2; k++) shadowOf(cx, img, pad, pad, rgba(st.color, 0.35 + 0.65 * s), D * (0.02 + 0.1 * s));
+      }
+      cx.drawImage(img, pad, pad);
+      if (st.glowIn) {
+        // Inverse du logo (couleur partout sauf sur le logo), flouté puis gardé sur le logo seulement
+        const s = st.glowIn / 100;
+        const inv = canvasOf(c.width, c.height);
+        const ix = inv.getContext('2d');
+        ix.fillStyle = st.color;
+        ix.fillRect(0, 0, inv.width, inv.height);
+        ix.globalCompositeOperation = 'destination-out';
+        ix.drawImage(img, pad, pad);
+        const g = canvasOf(c.width, c.height);
+        const gx = g.getContext('2d');
+        for (let k = 0; k < 2; k++) shadowOf(gx, inv, 0, 0, st.color, D * (0.012 + 0.05 * s));
+        gx.globalCompositeOperation = 'destination-in';
+        gx.drawImage(img, pad, pad);
+        cx.globalAlpha = 0.4 + 0.6 * s;
+        cx.drawImage(g, 0, 0);
+        cx.globalAlpha = 1;
+      }
+    } else {
+      cx.drawImage(img, 0, 0);
+      const f = (st.feather / 100) * 0.25 * Math.min(w, h);
+      if (f > 0) {
+        // Masque : rectangle rentré de f et flouté de f, les bords de la photo s'effacent en douceur
+        const m = canvasOf(w, h);
+        const mx = m.getContext('2d');
+        mx.shadowColor = '#000';
+        mx.shadowBlur = f;
+        mx.shadowOffsetX = OFF;
+        mx.fillRect(f - OFF, f, w - 2 * f, h - 2 * f);
+        cx.globalCompositeOperation = 'destination-in';
+        cx.drawImage(m, 0, 0);
+      }
+    }
+    o.layer = { canvas: c, pad };
+    o.layerKey = key;
+    return o.layer;
+  }
+
+  function drawOverlayImage(c, o) {
+    const img = overlayImage(o);
+    const { w, h } = imgSize(img);
+    const s = overlayScale(o, img);
+    o.box = { x: o.set.x - (w * s) / 2, y: o.set.y - (h * s) / 2, w: w * s, h: h * s };
+    const { canvas: lc, pad } = overlayLayer(o);
+    c.save();
+    c.globalAlpha = 1 - o.set.alpha / 100;
+    c.drawImage(lc, o.box.x - pad * s, o.box.y - pad * s, lc.width * s, lc.height * s);
+    c.restore();
+  }
+
+  const hitOverlay = (pt, behind) => [...shownOverlays(behind)].reverse().find((o) => o.box && inRect(pt, o.box)) || null;
+  // Ce qui est sous la souris, du premier plan au fond : images devant le joueur, joueurs, emplacement vide,
+  // images derrière le joueur
+  function hitScene(pt) {
+    const front = hitOverlay(pt, false);
+    if (front) return { overlay: front };
+    const i = hitPlayer(pt);
+    if (i >= 0) return { player: i };
+    const slot = hitSlot(pt);
+    if (slot >= 0) return { slot };
+    const back = hitOverlay(pt, true);
+    return back ? { overlay: back } : {};
   }
 
   function drawOverlay(c) {
@@ -737,6 +1003,13 @@
       c.lineWidth = 1.5 * u;
       c.strokeStyle = state.nameSelected === i ? '#ff6b1f' : 'rgba(255, 255, 255, 0.55)';
       c.strokeRect(b.x, b.y, b.w, b.h);
+    });
+    overlays.forEach((o) => {
+      if (!o.box || (state.overlaySel !== o.id && state.overlayHover !== o.id)) return;
+      c.setLineDash([7 * u, 5 * u]);
+      c.lineWidth = 2 * u;
+      c.strokeStyle = state.overlaySel === o.id ? '#ff6b1f' : 'rgba(255, 255, 255, 0.6)';
+      c.strokeRect(o.box.x, o.box.y, o.box.w, o.box.h);
     });
     if (titleBox && (state.titleSelected || state.titleHover)) {
       c.setLineDash([7 * u, 5 * u]);
@@ -992,6 +1265,8 @@
       markFont(els.namesFont, state.names.font);
     }
 
+    refreshOverlays();
+
     // Bandeau sur l'image pendant un détourage (celui qui tourne, pas ceux en attente)
     const activeIndex = state.players.findIndex((p) => p.busy && !p.queued);
     const active = state.players[activeIndex];
@@ -1017,6 +1292,152 @@
     els.toast.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => els.toast.classList.remove('show'), 3200);
+  }
+
+  // ---------- Cartes des images en surimpression ----------
+  const OVERLAY_ANCHORS = { left: () => ANCHORS.left, center: () => W / 2, right: () => ANCHORS.right };
+  const saveOverlay = (o) => prefs.set(`${LAYOUT_ID}:${o.id}`, o.set);
+
+  function selectOverlay(o) {
+    state.overlaySel = o ? o.id : null;
+    if (!o) return;
+    state.selected = -1;
+    state.titleSelected = false;
+    state.nameSelected = -1;
+  }
+
+  function setOverlay(o, changes) {
+    Object.assign(o.set, changes);
+    if (o.raw && o.set.show) selectOverlay(o);
+    saveOverlay(o);
+    refreshUI();
+    draw();
+  }
+
+  async function setOverlayImage(o, file) {
+    if (!file || !file.type.startsWith('image/')) {
+      toast(t('overlay.badFile'));
+      return;
+    }
+    let img;
+    try {
+      img = await loadBlobImage(file);
+    } catch {
+      toast(t('overlay.badFile'));
+      return;
+    }
+    const { w, h } = imgSize(img);
+    const s = Math.min(1, o.max / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * s));
+    c.height = Math.max(1, Math.round(h * s));
+    const cx = c.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    let raw = c;
+    let keyed = null;
+    if (o.keyable) {
+      raw = trimTransparent(c, o.max) || c;
+      const k = keyBackground(c);
+      keyed = k ? trimTransparent(k, o.max) : null;
+    }
+    Object.assign(o, {
+      raw, keyed, name: file.name || t('overlay.pasted'), version: o.version + 1, layer: null,
+      thumbs: { raw: makeThumb(raw), keyed: keyed ? makeThumb(keyed) : '' },
+    });
+    setOverlay(o, { show: true });
+  }
+
+  function buildOverlayCards() {
+    overlays.forEach((o) => {
+      const root = $(`[data-overlay="${o.id}"]`);
+      const q = (role) => root.querySelector(`[data-role="${role}"]`);
+      const ui = {
+        root,
+        drop: q('drop'),
+        file: q('file'),
+        thumb: q('thumb'),
+        dropText: q('dropText'),
+        anchors: q('anchors'),
+        fill: q('fill'),
+        swatches: q('swatches'),
+        inputs: [...root.querySelectorAll('[data-set]')],
+        outs: [...root.querySelectorAll('[data-out]')],
+      };
+      o.ui = ui;
+      ui.file.addEventListener('change', () => {
+        const file = ui.file.files[0];
+        ui.file.value = '';
+        if (file) setOverlayImage(o, file);
+      });
+      ui.drop.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        ui.drop.classList.add('is-over');
+      });
+      ui.drop.addEventListener('dragleave', () => ui.drop.classList.remove('is-over'));
+      ui.drop.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        ui.drop.classList.remove('is-over');
+        if (e.dataTransfer.files[0]) setOverlayImage(o, e.dataTransfer.files[0]);
+      });
+      ui.inputs.forEach((el) => {
+        el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+          const k = el.dataset.set;
+          const v = el.type === 'checkbox' ? el.checked
+            : el.type === 'color' ? el.value
+              : Number(el.value) / (k === 'scale' ? 100 : 1);
+          setOverlay(o, { [k]: v });
+        });
+      });
+      if (ui.swatches) {
+        ui.swatches.addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-color]');
+          if (b) setOverlay(o, { color: b.dataset.color });
+        });
+      }
+      if (ui.anchors) {
+        ui.anchors.addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-anchor]');
+          if (b) setOverlay(o, { x: OVERLAY_ANCHORS[b.dataset.anchor](), y: o.home.y });
+        });
+      }
+      if (ui.fill) ui.fill.addEventListener('click', () => setOverlay(o, { x: W / 2, y: H / 2, scale: 1 }));
+    });
+  }
+
+  function refreshOverlays() {
+    overlays.forEach((o) => {
+      const { ui, set } = o;
+      const shown = !!o.raw && set.show;
+      ui.root.classList.toggle('is-selected', shown && state.overlaySel === o.id);
+      const thumb = o.raw ? (o.keyable && set.key && o.keyed ? o.thumbs.keyed : o.thumbs.raw) : '';
+      if (ui.thumb.getAttribute('src') !== thumb) ui.thumb.setAttribute('src', thumb);
+      ui.thumb.hidden = !o.raw;
+      ui.dropText.textContent = o.raw ? t('overlay.dropReplace', { name: o.name }) : t(`${o.id}.dropEmpty`);
+      ui.inputs.forEach((el) => {
+        const k = el.dataset.set;
+        if (el.type === 'checkbox') el.checked = !!set[k];
+        else if (el.type === 'color') el.value = set[k];
+        else el.value = k === 'scale' ? Math.round(set[k] * 100) : set[k];
+        el.disabled = k !== 'show' && (!o.raw || (k === 'key' && !o.keyed));
+        if (k === 'key') el.closest('label').title = o.raw && !o.keyed ? t('club.keyNone') : '';
+      });
+      ui.outs.forEach((out) => {
+        const k = out.dataset.out;
+        out.textContent = pct(k === 'scale' ? set.scale : set[k] / 100);
+      });
+      if (ui.swatches) ui.swatches.querySelectorAll('button').forEach((b) => { b.disabled = !o.raw; });
+      if (ui.anchors) {
+        ui.anchors.querySelectorAll('button').forEach((b) => {
+          b.disabled = !o.raw;
+          const on = Math.abs(set.x - OVERLAY_ANCHORS[b.dataset.anchor]()) < 1 && Math.abs(set.y - o.home.y) < 1;
+          b.setAttribute('aria-pressed', String(!!o.raw && on));
+        });
+      }
+      if (ui.fill) ui.fill.disabled = !o.raw;
+    });
   }
 
   // ---------- Site & template ----------
@@ -1387,6 +1808,7 @@
   async function openPreview() {
     if (!state.players.every((p) => p.cutout) || state.players.some((p) => p.busy)) return;
     state.selected = -1;
+    state.overlaySel = null;
     refreshUI();
     draw();
     const names = state.players.map((p) => slugify(p.name.trim() || p.photo.name)).filter(Boolean);
@@ -1420,6 +1842,7 @@
         state.titleSelected = true;
         state.nameSelected = -1;
         state.selected = -1;
+        state.overlaySel = null;
         drag = { title: true, dx: pt.x - state.title.x, dy: pt.y - state.title.y };
         cv.setPointerCapture(e.pointerId);
         cv.classList.add('is-dragging');
@@ -1433,6 +1856,7 @@
         const p = state.players[ni];
         state.nameSelected = ni;
         state.selected = -1;
+        state.overlaySel = null;
         drag = { name: ni, dx: pt.x - p.nameX, dy: pt.y - p.nameY };
         cv.setPointerCapture(e.pointerId);
         cv.classList.add('is-dragging');
@@ -1441,17 +1865,22 @@
         return;
       }
       state.nameSelected = -1;
-      const i = hitPlayer(pt);
-      if (i >= 0) {
-        const p = state.players[i];
-        state.selected = i;
-        drag = { i, dx: pt.x - p.x, dy: pt.y - p.y };
+      const hit = hitScene(pt);
+      state.selected = hit.player ?? -1;
+      selectOverlay(hit.overlay);
+      drag = null;
+      if (hit.overlay) {
+        const o = hit.overlay;
+        drag = { overlay: o, dx: pt.x - o.set.x, dy: pt.y - o.set.y };
+      } else if (hit.player !== undefined) {
+        const p = state.players[hit.player];
+        drag = { i: hit.player, dx: pt.x - p.x, dy: pt.y - p.y };
+      } else if (hit.slot !== undefined) {
+        cards[hit.slot].file.click();
+      }
+      if (drag) {
         cv.setPointerCapture(e.pointerId);
         cv.classList.add('is-dragging');
-      } else {
-        state.selected = -1;
-        const slot = hitSlot(pt);
-        if (slot >= 0) cards[slot].file.click();
       }
       refreshUI();
       draw();
@@ -1488,6 +1917,26 @@
         draw();
         return;
       }
+      if (drag && drag.overlay) {
+        // Image en surimpression : magnétisme sur gauche / centre / droite (le centre pour le stade) et sur
+        // sa hauteur d'origine ; Alt pour s'en passer
+        const o = drag.overlay;
+        let x = clamp(pt.x - drag.dx, 0, W);
+        let y = clamp(pt.y - drag.dy, 0, H);
+        state.guides = [];
+        if (!e.altKey) {
+          const tx = (o.cover ? [W / 2] : Object.values(OVERLAY_ANCHORS).map((f) => f())).find((v) => Math.abs(x - v) < SNAP);
+          if (tx !== undefined) {
+            x = tx;
+            state.guides = [{ x }];
+          }
+          if (Math.abs(y - o.home.y) < SNAP) y = o.home.y;
+        }
+        o.set.x = x;
+        o.set.y = y;
+        draw();
+        return;
+      }
       if (drag) {
         const p = state.players[drag.i];
         let x = clamp(pt.x - drag.dx, 0, W);
@@ -1501,12 +1950,17 @@
       }
       const overTitle = !!titleBox && inRect(pt, titleBox);
       const overName = overTitle ? -1 : hitName(pt);
-      const over = overTitle || overName >= 0 ? -1 : hitPlayer(pt);
-      cv.style.cursor = overTitle || overName >= 0 || over >= 0 ? 'grab' : hitSlot(pt) >= 0 ? 'pointer' : 'default';
-      if (over !== state.hover || overTitle !== state.titleHover || overName !== state.nameHover) {
+      const hit = overTitle || overName >= 0 ? {} : hitScene(pt);
+      const over = hit.player ?? -1;
+      const overOverlay = hit.overlay ? hit.overlay.id : null;
+      cv.style.cursor = overTitle || overName >= 0 || over >= 0 || overOverlay ? 'grab'
+        : hit.slot !== undefined ? 'pointer' : 'default';
+      if (over !== state.hover || overTitle !== state.titleHover || overName !== state.nameHover
+        || overOverlay !== state.overlayHover) {
         state.hover = over;
         state.titleHover = overTitle;
         state.nameHover = overName;
+        state.overlayHover = overOverlay;
         draw();
       }
     });
@@ -1514,6 +1968,7 @@
       if (!drag) return;
       if (drag.title) saveTitle();
       if (drag.name !== undefined) saveNamePos(drag.name);
+      if (drag.overlay) saveOverlay(drag.overlay);
       drag = null;
       state.guides = [];
       cv.classList.remove('is-dragging');
@@ -1523,15 +1978,27 @@
     cv.addEventListener('pointerup', endDrag);
     cv.addEventListener('pointercancel', endDrag);
     cv.addEventListener('pointerleave', () => {
-      if (!drag && (state.hover !== -1 || state.titleHover || state.nameHover !== -1)) {
+      if (!drag && (state.hover !== -1 || state.titleHover || state.nameHover !== -1 || state.overlayHover)) {
         state.hover = -1;
         state.titleHover = false;
         state.nameHover = -1;
+        state.overlayHover = null;
         draw();
       }
     });
     cv.addEventListener('wheel', (e) => {
-      const i = hitPlayer(toLogical(e));
+      const hit = hitScene(toLogical(e));
+      if (hit.overlay) {
+        e.preventDefault();
+        const o = hit.overlay;
+        o.set.scale = clamp(o.set.scale * Math.exp(-e.deltaY * 0.0015), 0.2, 3);
+        selectOverlay(o);
+        saveOverlay(o);
+        refreshUI();
+        draw();
+        return;
+      }
+      const i = hit.player ?? -1;
       if (i < 0) return;
       e.preventDefault();
       const p = state.players[i];
@@ -1545,12 +2012,15 @@
       const p = state.players[state.selected];
       const titleActive = state.titleSelected && !!titleBox;
       const nameActive = state.nameSelected >= 0 && !!nameBoxes[state.nameSelected];
-      if (els.dialog.open || (!titleActive && !nameActive && (!p || !p.cutout))) return;
+      const ov = overlayById(state.overlaySel);
+      const overlayActive = !!(ov && ov.box);
+      if (els.dialog.open || (!titleActive && !nameActive && !overlayActive && (!p || !p.cutout))) return;
       if (e.target.closest('input, select, textarea')) return;
       if (e.key === 'Escape') {
         state.selected = -1;
         state.titleSelected = false;
         state.nameSelected = -1;
+        state.overlaySel = null;
         refreshUI();
         draw();
         return;
@@ -1568,6 +2038,10 @@
         np.nameX = clamp(np.nameX + d[0], 0, W);
         np.nameY = clamp(np.nameY + d[1], 0, H);
         saveNamePos(state.nameSelected);
+      } else if (overlayActive) {
+        ov.set.x = clamp(ov.set.x + d[0], 0, W);
+        ov.set.y = clamp(ov.set.y + d[1], 0, H);
+        saveOverlay(ov);
       } else {
         p.x = clamp(p.x + d[0], 0, W);
         p.y = clamp(p.y + d[1], 0, H * 1.5);
@@ -1600,6 +2074,12 @@
     document.addEventListener('paste', (e) => {
       const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
       if (!file || els.dialog.open) return;
+      const ov = overlayById(state.overlaySel);
+      if (ov) {
+        e.preventDefault();
+        setOverlayImage(ov, file);
+        return;
+      }
       const sel = state.players[state.selected];
       const i = sel && !sel.busy ? state.selected : state.players.findIndex((p) => !p.photo);
       if (i < 0) return;
@@ -1716,6 +2196,7 @@
 
   // ---------- Démarrage ----------
   buildCards();
+  buildOverlayCards();
   buildLookPicker();
   document.documentElement.lang = lang;
   applyStaticTexts();
@@ -1731,5 +2212,5 @@
   }
 
   // Exposé pour le débogage dans la console.
-  window.PlayerStudio = { state, setPhoto, draw };
+  window.PlayerStudio = { state, setPhoto, draw, overlays, setOverlayImage };
 })();

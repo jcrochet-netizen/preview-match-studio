@@ -81,13 +81,25 @@ window.APP_CONFIG = {
   //   siteLogo   : 'optional' → menu des sites avec « Aucun logo »
   //   sport      : sport des sites proposés (par défaut 'nba')
   //   site       : site choisi à la première visite (ensuite, le dernier choisi sur la page)
+  //   logo       : zone du logo du site { x, y, w, h } ; le logo y est calé en haut à droite (align: 'left' : à gauche)
+  //   clubLogo   : logo de club facultatif, déplaçable : centre par défaut { x, y } et taille à 100 % (size,
+  //                plus grand côté en px), avec fond blanc retiré, transparence, lumières et ombre
+  //   stadium    : photo de stade facultative en surimpression, déplaçable ; à 100 % elle couvre toute l'image
+  //                (alpha : transparence par défaut, en %)
   //   dark       : fond sombre → logos en version claire (logoOnDark) quand elle existe
   //   filePrefix : début du nom de fichier exporté
   playerLayouts: {
     player: { template: 'assets/templates/base.png', players: 1 },
     player2: { template: 'assets/templates/base.png', players: 2 },
-    // AF Studio : comme « 1 joueur », avec les sites football et Afrik-Foot choisi par défaut (site)
-    afstudio: { template: 'assets/templates/base.png', players: 1, sport: 'football', site: 'afrik-foot' },
+    // AF Studio : comme « 1 joueur », avec les sites football et Afrik-Foot choisi par défaut (site), logo du site
+    // facultatif. Fond jaune et vert avec un bandeau « LIVE » en haut à droite : le logo du site passe en haut à
+    // gauche. Logo du club et photo du stade facultatifs ; le logo est à droite du joueur par défaut
+    afstudio: {
+      template: 'assets/templates/afstudio.webp', players: 1, sport: 'football', site: 'afrik-foot', siteLogo: 'optional',
+      logo: { x: 28, y: 24, w: 260, h: 80, align: 'left' },
+      clubLogo: { x: 870, y: 370, size: 300 },
+      stadium: { alpha: 50 },
+    },
     // Trois panneaux inclinés : sol lumineux à y = 596, séparateurs mesurés sur le template
     ballondor: {
       template: 'assets/templates/ballondor-top3.png',

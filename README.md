@@ -56,9 +56,23 @@ sont détourées l'une après l'autre. Le sélecteur « 1 joueur / 2 joueurs » 
 
 Même outil que « 1 joueur » (détourage, placement, lumière, export), dans son propre onglet : le menu
 « Site » propose les sites football, avec Afrik-Foot choisi à la première visite. Les réglages de la page
-(site, positions…) sont enregistrés à part de ceux de « 1 joueur ». Mise en page : `playerLayouts.afstudio`
-dans `js/config.js` ; pour un fond propre à AF Studio, remplacer `template` par son image dans
-`assets/templates/` (et l'ajouter à `.gitignore` en exception pour qu'il soit publié).
+(site, positions…) sont enregistrés à part de ceux de « 1 joueur ». Fond : `assets/templates/afstudio.webp`
+(jaune et vert, bandeau « LIVE » en haut à droite), donc le logo du site est placé en haut à gauche ; il est
+facultatif (« Aucun logo » dans le menu). Mise en page : `playerLayouts.afstudio` dans `js/config.js`
+(`template`, zone `logo`, `clubLogo`, `stadium`).
+
+Deux images facultatives se posent en plus du joueur, chacune avec sa carte :
+
+- **Logo du club** : le fond blanc (ou uni) relié aux bords est retiré automatiquement (case à décocher si besoin ;
+  rien à faire pour un PNG déjà transparent). Position à gauche / au centre / à droite, taille, transparence,
+  devant ou derrière le joueur, et trois effets réglables de 0 à 100 % : lumière sortante (halo autour du logo),
+  lumière entrante (lueur sur le bord intérieur) et ombre portée, avec la couleur de la lumière.
+- **Stade en surimpression** : une photo de stade qui couvre toute l'image à 100 %, avec taille, transparence
+  (50 % au départ), bords fondus et devant ou derrière le joueur ; « Remplir toute l'image » la recadre.
+
+Les deux se déplacent à la souris sur l'image (molette : taille ; flèches : au pixel ; coller une image remplace
+celle qui est sélectionnée). Les réglages sont mémorisés dans le navigateur, pas les images : elles restent dans
+la page jusqu'à ce qu'on la quitte et ne sont envoyées nulle part.
 
 ## Ballon d'Or (`ballondor.html`)
 
