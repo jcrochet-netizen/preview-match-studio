@@ -57,7 +57,7 @@ sont détourées l'une après l'autre. Le sélecteur « 1 joueur / 2 joueurs » 
 Même outil que « 1 joueur » (détourage, placement, lumière, export), dans son propre onglet : le menu
 « Site » propose les sites football, avec Afrik-Foot choisi à la première visite. Les réglages de la page
 (site, positions…) sont enregistrés à part de ceux de « 1 joueur ». Fond : `assets/templates/afstudio.webp`
-(jaune et vert, bandeau « LIVE » en haut à droite), donc le logo du site est placé en haut à gauche ; il est
+(jaune et vert, mention « LIVE » en haut à droite), donc le logo du site est placé en haut à gauche ; il est
 facultatif (« Aucun logo » dans le menu). Mise en page : `playerLayouts.afstudio` dans `js/config.js`
 (`template`, zone `logo`, `clubLogo`, `stadium`).
 

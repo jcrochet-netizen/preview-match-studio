@@ -92,7 +92,7 @@ window.APP_CONFIG = {
     player: { template: 'assets/templates/base.png', players: 1 },
     player2: { template: 'assets/templates/base.png', players: 2 },
     // AF Studio : comme « 1 joueur », avec les sites football et Afrik-Foot choisi par défaut (site), logo du site
-    // facultatif. Fond jaune et vert avec un bandeau « LIVE » en haut à droite : le logo du site passe en haut à
+    // facultatif. Fond jaune et vert avec la mention « LIVE » en haut à droite : le logo du site passe en haut à
     // gauche. Logo du club et photo du stade facultatifs ; le logo est à droite du joueur par défaut
     afstudio: {
       template: 'assets/templates/afstudio.webp', players: 1, sport: 'football', site: 'afrik-foot', siteLogo: 'optional',
