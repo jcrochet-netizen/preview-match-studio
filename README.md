@@ -153,9 +153,10 @@ dorés, dessinés par l'outil), la vignette ronde du joueur, son nom et le logo 
   est réduit.
 - Logo du site facultatif, calé en haut à droite au-dessus du classement (`logo` dans la config).
 - Les candidats sont dans `js/ballondor-candidates.js` (`id`, `name`, `img`, `club`), les clubs dans
-  `BALLONDOR_CLUBS` du même fichier (clubs à jour des transferts de l'été 2026 : Rodri au Barça,
-  Ferran Torres au PSG, Cucurella au Real Madrid). Pour un transfert, changez la clé `club` du joueur ;
-  pour un nouveau club, ajoutez son logo Sportmonks (`images/soccer/teams/<id % 32>/<id>.png`).
+  `BALLONDOR_CLUBS` du même fichier (clubs à jour des transferts de l'été 2026, ex. Rodri au
+  Barça). La liste est commune aux trois pages Top 10 (16/9, 9/16 et ParisUnited).
+  Pour un transfert, changez la clé `club` du joueur ; pour un nouveau club, ajoutez son logo
+  Sportmonks (`images/soccer/teams/<id % 32>/<id>.png`).
 - Les lignes (centres verticaux), le rang, la vignette, le nom, le logo du club et la zone du logo du site
   sont dans `js/config.js`, `ballondorTop10`, en pixels de l'image finale.
 
